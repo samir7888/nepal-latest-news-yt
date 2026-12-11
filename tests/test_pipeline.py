@@ -33,7 +33,8 @@ assert (r1, r2) == ("vid1", "vid2"), "two distinct stories should publish"
 assert r3 is None, "duplicate-outlet story + used stories must be skipped"
 # TTL: pretend everything was used 3 days ago -> purged -> publishable again
 import sqlite3
-c = sqlite3.connect(state._DB); c.execute("UPDATE seen SET ts = ts - 3*86400"); c.commit(); c.close()
+# (uploads age too: the trending repeat-guard looks back 72 h at published videos)
+c = sqlite3.connect(state._DB); c.execute("UPDATE seen SET ts = ts - 4*86400"); c.execute("UPDATE uploads SET ts = ts - 4*86400"); c.commit(); c.close()
 assert main.cycle() == "vid3", "after 2-day TTL stories become eligible again"
-assert state.uploads_last_24h() == 3
+assert state.uploads_last_24h() == 1
 print("ALL OK;", len(list(config.OUTPUT_DIR.glob("*.mp4"))), "videos rendered")

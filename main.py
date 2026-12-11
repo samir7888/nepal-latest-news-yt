@@ -22,7 +22,7 @@ from zoneinfo import ZoneInfo
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from src import config, render, seo, sources, state
+from src import config, render, seo, sources, state, trending
 
 log = logging.getLogger("main")
 MAX_CANDIDATES = 6
@@ -39,65 +39,46 @@ def cycle(dry_run=False):
     fresh = [i for i in items if not state.is_seen(i.url, i.title, "short")]
     log.info("%d items fetched, %d not used before", len(items), len(fresh))
 
-    order = rotate_outlets(fresh)
+    # trending priority: best story first, repeats of recent videos skipped/penalised
+    ranked = trending.rank(fresh, "short")
 
     tried = 0
-    for item in order:
+    for story in ranked:
         if tried >= MAX_CANDIDATES:
             break
-        if state.is_seen(item.url, item.title, "short"):  # sibling of an item used earlier in this loop
-            continue
-        tried += 1
-        try:
-            sources.enrich(item)
-            imgs = sources.download_images(item)
-            if not imgs:
-                log.info("skip (no usable image): %s", item.title)
-                if not dry_run:
-                    state.mark_seen(item.url, item.title, "short")
+        for item in story.items[:3]:  # other outlets' versions if one has no usable photo
+            if state.is_seen(item.url, item.title, "short"):
                 continue
-            meta = seo.build(item)
-            slug = re.sub(r"\W+", "", item.source)
-            out = config.OUTPUT_DIR / f"{int(time.time())}_{slug}.mp4"
-            render.render(meta, item.source, imgs, out)
-            if dry_run:
-                log.info("DRY RUN ok: %s\n  title: %s", out, meta["title"])
-                return out
-            from src import uploader
-            vid = uploader.upload(out, meta, kind="short")
-            state.mark_seen(item.url, item.title, "short")
-            state.record_upload(vid, item.url, "short", item.source)
-            return vid
-        except Exception:
-            log.exception("failed on %s", item.url)
-            if not dry_run:
-                state.mark_seen(item.url, item.title, "short")  # don't retry a broken story forever
+            tried += 1
+            try:
+                sources.enrich(item)
+                imgs = sources.download_images(item)
+                if not imgs:
+                    log.info("skip (no usable image): %s", item.title)
+                    if not dry_run:
+                        state.mark_seen(item.url, item.title, "short")
+                    continue
+                meta = seo.build(item)
+                slug = re.sub(r"\W+", "", item.source)
+                out = config.OUTPUT_DIR / f"{int(time.time())}_{slug}.mp4"
+                render.render(meta, item.source, imgs, out)
+                log.info("picked (trend score %.1f, %s): %s", story.score, story.category, item.title)
+                if dry_run:
+                    log.info("DRY RUN ok: %s\n  title: %s", out, meta["title"])
+                    return out
+                from src import uploader
+                vid = uploader.upload(out, meta, kind="short")
+                for sib in story.items:  # same event from every outlet is now "used"
+                    state.mark_seen(sib.url, sib.title, "short")
+                state.record_upload(vid, item.url, "short", item.source, story.title, story.category)
+                return vid
+            except Exception:
+                log.exception("failed on %s", item.url)
+                if not dry_run:
+                    state.mark_seen(item.url, item.title, "short")  # don't retry a broken story forever
+            break  # rendered or failed hard: move to the next story
     log.warning("nothing published this cycle")
     return None
-
-
-FRESH_WINDOW_H = 6
-
-
-def rotate_outlets(fresh, usage=None):
-    """Order candidates so outlets take turns: least-used outlet in the last 24 h first
-    (ties: the one used longest ago), newest story within each outlet. Stories from the
-    last FRESH_WINDOW_H hours go first so rotation never trades away freshness."""
-    usage = state.source_usage(24, "short") if usage is None else usage
-    newest = max((i.published for i in fresh), default=time.time())
-    recent = [i for i in fresh if i.published >= newest - FRESH_WINDOW_H * 3600]
-    older = [i for i in fresh if i.published < newest - FRESH_WINDOW_H * 3600]
-    out = []
-    for group in (recent, older):
-        by = {}
-        for i in sorted(group, key=lambda i: -i.published):
-            by.setdefault(i.source, []).append(i)
-        outlets = sorted(by, key=lambda s: (usage.get(s, (0, 0))[0], usage.get(s, (0, 0))[1]))
-        while any(by.values()):  # round robin in that order
-            for s in outlets:
-                if by[s]:
-                    out.append(by[s].pop(0))
-    return out
 
 
 def run_kind(kind, dry_run=False):

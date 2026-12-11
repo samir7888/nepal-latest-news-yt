@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageEnhance, ImageFilter
 
-from . import config, longscript, music, seo, sources, state, tts
+from . import config, longscript, music, seo, sources, state, trending, tts
 from . import render as R
 
 log = logging.getLogger("long")
@@ -547,8 +547,10 @@ def run(dry_run=False):
         log.warning("daily upload cap reached - skipping long video")
         return None
     items = [i for i in sources.fetch_latest() if not state.is_seen(i.url, i.title, "long")]
+    # trending priority: one article per story, most trending stories first
+    ranked = trending.rank(items, "long")
     cands, tried = [], 0
-    for it in _interleave(items):
+    for it in [st.items[0] for st in ranked] or _interleave(items):
         if len(cands) >= config.LONG_MAX_STORIES + 2 or tried >= 40:
             break
         if any(state.similar(it.title, c.title) for c in cands):
@@ -587,5 +589,5 @@ def run(dry_run=False):
         log.warning("thumbnail not set (channel may need phone verification): %s", e)
     for s in res["stories"]:
         state.mark_seen(s["item"].url, s["item"].title, "long")
-    state.record_upload(vid, "bulletin", "long")
+    state.record_upload(vid, "bulletin", "long", "", "", "bulletin")
     return vid

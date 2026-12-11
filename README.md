@@ -57,3 +57,14 @@ python main.py schedule                   # go live on the Nepal-time schedule
 - **Unverified API projects:** videos uploaded by a not-yet-audited API project are forced to *private*. Submit the YouTube API compliance audit, or publish manually until approved.
 - **Rights:** outlets' photos and text are copyrighted. Description credits and links the source, but get permission (or use outlets' reuse-friendly feeds / your own images) to avoid strikes. Don't reuse commercial music.
 - **Sites change:** I couldn't reach the Nepali sites from my build sandbox, so feed URLs and image scraping are untested live. Run `--dry-run` first and fix/replace any source that logs a warning.
+
+## Trending priority
+
+Every run ranks all fetched news by how likely it is to trend in Nepal right now (`src/trending.py`):
+
+1. **Same event, many outlets** – articles about one event are grouped; the more outlets carry it, the higher it scores.
+2. **Score (0–100)** = coverage + recency + public interest (prices, disasters, politics, crime, cricket/football, jobs abroad, exams, weather …; routine meetings/ceremonies score low) blended 50/50 with a **Gemini trending score** for Nepal's current situation (structured JSON output; without `GEMINI_API_KEY` the keyword score is used alone).
+3. **No repeats** – a story similar to any video published in the last 72 h is skipped; Gemini also flags "same topic as a recent video" (−50); the same category as the last video gets −30 (−15 if in the last 3) so topics vary; heavily used outlets get a small penalty.
+
+The run log prints the top 8 with their score breakdown, and `data/trending_last.json` keeps the full ranking.
+Knob: `TREND_REPEAT_WINDOW_H` (default 72).

@@ -22,9 +22,11 @@ def _conn():
     ucols = [r[1] for r in c.execute("PRAGMA table_info(uploads)")]
     if ucols and "kind" not in ucols:
         c.execute("ALTER TABLE uploads ADD COLUMN kind TEXT DEFAULT 'short'")
-    if ucols and "source" not in ucols:
-        c.execute("ALTER TABLE uploads ADD COLUMN source TEXT DEFAULT ''")
-    c.execute("CREATE TABLE IF NOT EXISTS uploads (video_id TEXT, url TEXT, ts REAL, kind TEXT DEFAULT 'short', source TEXT DEFAULT '')")
+    for col in ("source", "title", "category"):
+        if ucols and col not in ucols:
+            c.execute(f"ALTER TABLE uploads ADD COLUMN {col} TEXT DEFAULT ''")
+    c.execute("CREATE TABLE IF NOT EXISTS uploads (video_id TEXT, url TEXT, ts REAL, kind TEXT DEFAULT 'short', "
+              "source TEXT DEFAULT '', title TEXT DEFAULT '', category TEXT DEFAULT '')")
     return c
 
 
@@ -64,10 +66,19 @@ def mark_seen(url: str, title: str, kind: str = "short"):
         c.execute("INSERT OR REPLACE INTO seen VALUES (?,?,?,?,?)", (_key(url), kind, title, url, time.time()))
 
 
-def record_upload(video_id: str, url: str, kind: str = "short", source: str = ""):
+def record_upload(video_id: str, url: str, kind: str = "short", source: str = "", title: str = "",
+                  category: str = ""):
     with _conn() as c:
-        c.execute("INSERT INTO uploads (video_id, url, ts, kind, source) VALUES (?,?,?,?,?)",
-                  (video_id, url, time.time(), kind, source))
+        c.execute("INSERT INTO uploads (video_id, url, ts, kind, source, title, category) VALUES (?,?,?,?,?,?,?)",
+                  (video_id, url, time.time(), kind, source, title, category))
+
+
+def recent_uploads(hours: float = 72, kind: str = "short") -> list:
+    """Newest first: [{title, category, source, ts}] - used to avoid repeating topics."""
+    with _conn() as c:
+        rows = c.execute("SELECT title, category, source, ts FROM uploads WHERE ts > ? AND kind=? ORDER BY ts DESC",
+                         (time.time() - hours * 3600, kind)).fetchall()
+    return [{"title": t or "", "category": cat or "", "source": s or "", "ts": ts} for t, cat, s, ts in rows]
 
 
 def source_usage(hours: float = 24, kind: str = "short") -> dict:
