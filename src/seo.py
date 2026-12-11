@@ -67,13 +67,14 @@ summary   - Nepali, 2 short sentences, max 190 characters, plain facts, ends wit
 title     - YouTube title, max 85 characters, Nepali headline wording, with 1 English keyword
             phrase if natural (e.g. "Nepal"), WITHOUT hashtags
 description - 3-4 lines: Nepali summary, one line in English summarising the story for search,
-            then a blank line. Do not include hashtags or source here (added automatically)
+            then a blank line. Do not include hashtags here (added automatically)
 tags      - 12-18 YouTube tags mixing Nepali and English, specific to this story (people, places,
             institutions, topic) plus a few general ones; each under 30 chars
 keywords  - 6-10 search keyword phrases people would type for this story (Nepali + English)
 hashtags  - 3 hashtags, first "#Shorts"
 
-Article source: {item.source}
+Never mention the name of the news outlet/website/newspaper or the word "source" in any field.
+
 Article title: {item.title}
 Article text: {article}
 
@@ -99,6 +100,34 @@ Return ONLY the JSON."""
     raise last
 
 
+
+# Outlet names must never appear in titles, descriptions or on screen.
+_OUTLETS_NE = ["अन्नपूर्ण पोस्ट", "अन्नपूर्णपोस्ट", "अनलाइनखबर", "सेतोपाटी", "रातोपाटी", "इकान्तिपुर", "कान्तिपुर दैनिक",
+               "खबरहब", "उज्यालो अनलाइन", "नागरिक न्युज", "नागरिक दैनिक", "गोरखापत्र अनलाइन", "गोरखापत्र दैनिक",
+               "राजधानी दैनिक", "बीबीसी नेपाली"]
+
+
+def _outlet_pattern():
+    names = [n for n, _, _ in config.SOURCES] + _OUTLETS_NE
+    names = sorted({n for n in names if n}, key=len, reverse=True)
+    alt = "|".join(re.escape(n) for n in names)
+    # "(Source: X)", "स्रोत: X", "X अनुसार", "according to X", "- X", or the bare name
+    return re.compile(
+        rf"\(?\s*(?:📰\s*)?(?:स्रोत|sources?)(?:\s*/\s*(?:स्रोत|sources?))?\s*[:：]\s*(?:{alt})?\s*\)?"
+        rf"|(?:according to|via|by)\s+(?:{alt})"
+        rf"|(?:{alt})\s*(?:अनुसार|का अनुसार|ले जनाएको छ)?", re.I)
+
+
+def scrub(text: str) -> str:
+    """Remove any news-outlet attribution from text shown to viewers."""
+    if not text:
+        return text
+    out = _outlet_pattern().sub("", text)
+    out = re.sub(r"[ \t]{2,}", " ", out)
+    out = re.sub(r"\s+([।,.!?])", r"\1", out)
+    out = re.sub(r"\(\s*\)|\[\s*\]", "", out)
+    return "\n".join(l.strip(" -–—|") for l in out.splitlines()).strip()
+
 def fit_tags(tags):
     """YouTube: total tag characters must stay <= 500."""
     out, total = [], 0
@@ -119,6 +148,10 @@ def build(item):
         except Exception as e:  # network, quota, bad JSON -> fallback still ships
             log.warning("Gemini SEO failed, using fallback: %s", e)
 
+    for k in ("headline", "summary", "title", "description"):
+        meta[k] = scrub(meta.get(k, ""))
+    meta["tags"] = [t for t in (scrub(t) for t in meta.get("tags", [])) if t]
+    meta["keywords"] = [t for t in (scrub(t) for t in meta.get("keywords", [])) if t]
     meta["headline"] = _trim(meta["headline"], 70)
     meta["summary"] = _trim(meta["summary"], 230)
     hashtags = [h if h.startswith("#") else "#" + h for h in meta["hashtags"]][:3]
@@ -132,7 +165,6 @@ def build(item):
                        if re.sub(r"[^\wऀ-ॿ]", "", k))
     meta["description"] = (
         f"{desc}\n\n"
-        f"📰 स्रोत / Source: {item.source}\n🔗 {item.url}\n\n"
         f"Subscribe for fresh Nepali news every 2 hours ➜ {config.CHANNEL_HANDLE}\n\n"
         f"{' '.join(hashtags[:3])}\n"
         f"{kw_tags}\n\n"

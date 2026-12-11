@@ -22,7 +22,9 @@ def _conn():
     ucols = [r[1] for r in c.execute("PRAGMA table_info(uploads)")]
     if ucols and "kind" not in ucols:
         c.execute("ALTER TABLE uploads ADD COLUMN kind TEXT DEFAULT 'short'")
-    c.execute("CREATE TABLE IF NOT EXISTS uploads (video_id TEXT, url TEXT, ts REAL, kind TEXT DEFAULT 'short')")
+    if ucols and "source" not in ucols:
+        c.execute("ALTER TABLE uploads ADD COLUMN source TEXT DEFAULT ''")
+    c.execute("CREATE TABLE IF NOT EXISTS uploads (video_id TEXT, url TEXT, ts REAL, kind TEXT DEFAULT 'short', source TEXT DEFAULT '')")
     return c
 
 
@@ -62,9 +64,18 @@ def mark_seen(url: str, title: str, kind: str = "short"):
         c.execute("INSERT OR REPLACE INTO seen VALUES (?,?,?,?,?)", (_key(url), kind, title, url, time.time()))
 
 
-def record_upload(video_id: str, url: str, kind: str = "short"):
+def record_upload(video_id: str, url: str, kind: str = "short", source: str = ""):
     with _conn() as c:
-        c.execute("INSERT INTO uploads VALUES (?,?,?,?)", (video_id, url, time.time(), kind))
+        c.execute("INSERT INTO uploads (video_id, url, ts, kind, source) VALUES (?,?,?,?,?)",
+                  (video_id, url, time.time(), kind, source))
+
+
+def source_usage(hours: float = 24, kind: str = "short") -> dict:
+    """{outlet: (uploads in the window, last upload ts)} - used to rotate outlets."""
+    with _conn() as c:
+        rows = c.execute("SELECT source, COUNT(*), MAX(ts) FROM uploads WHERE ts > ? AND kind=? AND source != '' "
+                         "GROUP BY source", (time.time() - hours * 3600, kind)).fetchall()
+    return {s: (n, ts) for s, n, ts in rows}
 
 
 def uploads_last_24h() -> int:

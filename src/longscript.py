@@ -73,6 +73,8 @@ Rules:
 - Keep headlines close to the source title; only correct clear spelling/grammar errors and shorten
   without changing its meaning. If uncertain about a word or name, copy the source wording exactly.
 - Preserve uncertainty: do not turn a forecast, allegation, or possibility into a confirmed fact.
+- Never name the news outlet, website or newspaper an article came from (no "अनुसार <outlet>",
+  no "स्रोत"), in headlines, narration or description.
 - headline: Nepali, max 55 characters, no quotes, no trailing punctuation.
 - narration: spoken Nepali in a clear, brisk professional news-reader style, 30-40 words, 2-3 short
   sentences, ending with "।". No bullet points, URLs, emoji or brackets. Use simple, familiar words.

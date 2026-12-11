@@ -267,10 +267,6 @@ class Story(Scene):
         tw = int(d.textlength(tag, font=R.font(34))) + 60
         d.rectangle((70, 0, 70 + tw, 62), fill=RED)
         d.text((100, 31), tag, font=R.font(34), fill=WHITE, anchor="lm")
-        st = f"स्रोत: {self.source}"
-        sw = int(d.textlength(st, font=R.font(28, "Medium"))) + 44
-        d.rectangle((W - 70 - sw, 14, W - 70, 62), fill=(0, 0, 0, 175))
-        d.text((W - 70 - sw / 2, 38), st, font=R.font(28, "Medium"), fill=WHITE, anchor="mm")
         d.rectangle((70, 62, W - 70, 222), fill=NAVY + (240,))
         d.rectangle((70, 62, 86, 222), fill=GOLD)
         fnt, lines, lh = R.fit(d, self.headline, W - 140 - 90, 150, range(72, 43, -2), "Bold", 1.3, max_lines=2)
@@ -522,13 +518,12 @@ def build_meta(res, extras):
                                   ["Nepal news today", "नेपाली समाचार", "आजका मुख्य समाचार", "Nepal headlines"]))[:14]
     intro = extras.get("description") or ("आजका मुख्य समाचार: " + "; ".join(s["headline"] for s in sel) + "।")
     chap = "\n".join(f"{_ts(t)} {name}" for t, name in res["chapters"])
-    srcs = "\n".join(f"• {s['source']}: {s['headline']} — {s['item'].url}" for s in sel)
-    desc = (f"{intro}\n\n⏱ अध्याय / Chapters\n{chap}\n\n📰 स्रोत / Sources\n{srcs}\n\n"
+    desc = (f"{intro}\n\n⏱ अध्याय / Chapters\n{chap}\n\n"
             f"🔔 {config.CHANNEL_NAME_NE} ({config.CHANNEL_NAME}) – दिनहुँ ताजा समाचार बुलेटिन। सब्सक्राइब गर्नुहोस्।\n\n"
-            "ℹ️ यो बुलेटिनमा एआई (कृत्रिम) आवाज प्रयोग गरिएको छ। समाचार सम्बन्धित स्रोतबाट सारांशित हो।\n\n"
+            "ℹ️ यो बुलेटिनमा एआई (कृत्रिम) आवाज प्रयोग गरिएको छ।\n\n"
             f"{' '.join(hashtags)}\n\nKeywords: {', '.join(keywords)}")[:4900]
     tags = seo.fit_tags((extras.get("tags") or []) + keywords)
-    return {"title": title, "description": desc, "tags": tags, "keywords": keywords}
+    return {"title": seo.scrub(title), "description": seo.scrub(desc), "tags": tags, "keywords": keywords}
 
 
 # ------------------------------------------------------------------ the scheduled job
@@ -536,11 +531,13 @@ def _interleave(items):
     by, order = {}, []
     for i in items:
         by.setdefault(i.source, []).append(i)
+    for k in by:
+        by[k].sort(key=lambda i: -i.published)
+    # round robin across outlets (no re-sort by hour: that let one outlet fill the bulletin)
     while any(by.values()):
         for k in list(by):
             if by[k]:
                 order.append(by[k].pop(0))
-    order.sort(key=lambda i: -i.published // 3600)
     return order
 
 
@@ -571,6 +568,10 @@ def run(dry_run=False):
     stories, extras = longscript.write(cands)
     for s in stories:
         s["source"], s["images"] = s["item"].source, s["item"].images
+        s["headline"], s["narration"] = seo.scrub(s["headline"]), seo.scrub(s["narration"])
+    for k in ("title", "description"):
+        if extras.get(k):
+            extras[k] = seo.scrub(extras[k])
     out = config.OUTPUT_DIR / f"bulletin_{int(time.time())}.mp4"
     with tempfile.TemporaryDirectory() as td:
         res = produce(stories, out, td)

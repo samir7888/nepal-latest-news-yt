@@ -39,15 +39,7 @@ def cycle(dry_run=False):
     fresh = [i for i in items if not state.is_seen(i.url, i.title, "short")]
     log.info("%d items fetched, %d not used before", len(items), len(fresh))
 
-    # interleave outlets so one site can't dominate, keep newest-first within each
-    by_src, order = {}, []
-    for i in fresh:
-        by_src.setdefault(i.source, []).append(i)
-    while any(by_src.values()):
-        for k in list(by_src):
-            if by_src[k]:
-                order.append(by_src[k].pop(0))
-    order.sort(key=lambda i: -i.published // 3600)
+    order = rotate_outlets(fresh)
 
     tried = 0
     for item in order:
@@ -74,7 +66,7 @@ def cycle(dry_run=False):
             from src import uploader
             vid = uploader.upload(out, meta, kind="short")
             state.mark_seen(item.url, item.title, "short")
-            state.record_upload(vid, item.url, "short")
+            state.record_upload(vid, item.url, "short", item.source)
             return vid
         except Exception:
             log.exception("failed on %s", item.url)
@@ -82,6 +74,30 @@ def cycle(dry_run=False):
                 state.mark_seen(item.url, item.title, "short")  # don't retry a broken story forever
     log.warning("nothing published this cycle")
     return None
+
+
+FRESH_WINDOW_H = 6
+
+
+def rotate_outlets(fresh, usage=None):
+    """Order candidates so outlets take turns: least-used outlet in the last 24 h first
+    (ties: the one used longest ago), newest story within each outlet. Stories from the
+    last FRESH_WINDOW_H hours go first so rotation never trades away freshness."""
+    usage = state.source_usage(24, "short") if usage is None else usage
+    newest = max((i.published for i in fresh), default=time.time())
+    recent = [i for i in fresh if i.published >= newest - FRESH_WINDOW_H * 3600]
+    older = [i for i in fresh if i.published < newest - FRESH_WINDOW_H * 3600]
+    out = []
+    for group in (recent, older):
+        by = {}
+        for i in sorted(group, key=lambda i: -i.published):
+            by.setdefault(i.source, []).append(i)
+        outlets = sorted(by, key=lambda s: (usage.get(s, (0, 0))[0], usage.get(s, (0, 0))[1]))
+        while any(by.values()):  # round robin in that order
+            for s in outlets:
+                if by[s]:
+                    out.append(by[s].pop(0))
+    return out
 
 
 def run_kind(kind, dry_run=False):

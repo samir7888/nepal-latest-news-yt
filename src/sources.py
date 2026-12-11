@@ -71,6 +71,19 @@ def _feed_images(e):
     return urls
 
 
+NPT_OFFSET = 5 * 3600 + 45 * 60
+
+
+def _sane_time(ts: float) -> float:
+    """Some Nepali feeds stamp Nepal time without a timezone, which parses as UTC and
+    puts the story 5h45m in the future - so that outlet always looked "newest" and won
+    every slot. Pull such timestamps back to real time."""
+    now = time.time()
+    if ts > now + 600:
+        ts -= NPT_OFFSET
+    return min(ts, now)
+
+
 def fetch_latest():
     """Return recent items from all sources, newest first."""
     items, cutoff = [], time.time() - config.MAX_ITEM_AGE_HOURS * 3600
@@ -93,7 +106,7 @@ def fetch_latest():
         n = 0
         for e in parsed.entries[:25]:
             ts = e.get("published_parsed") or e.get("updated_parsed")
-            published = calendar.timegm(ts) if ts else time.time()
+            published = _sane_time(calendar.timegm(ts) if ts else time.time())
             if published < cutoff or not e.get("link") or not e.get("title"):
                 continue
             items.append(Item(name, _clean(e["title"]), e["link"], published,
@@ -101,6 +114,10 @@ def fetch_latest():
                               image_urls=_feed_images(e)))
             n += 1
         log.info("%s: %d fresh items", name, n)
+    by = {}
+    for i in items:
+        by[i.source] = by.get(i.source, 0) + 1
+    log.info("sources with fresh news: %d/%d %s", len(by), len(config.SOURCES), by)
     items.sort(key=lambda i: i.published, reverse=True)
     return items
 

@@ -26,6 +26,9 @@ TICK_Y, TICK_H = CARD_Y + CARD_H, 54
 BOT_Y = TICK_Y + TICK_H
 BOT_H = 1868 - BOT_Y
 FOOT_Y = 1868
+# Phones taller than 9:16 (19.5:9, 20:9) show the Short zoomed to full height,
+# trimming ~100 px from each side. Every piece of text stays inside this margin.
+SAFE_X = 120
 
 BS_MONTHS = ["बैशाख", "जेठ", "असार", "श्रावण", "भदौ", "असोज", "कार्तिक", "मंसिर", "पौष", "माघ", "फागुन", "चैत्र"]
 _DIGITS = str.maketrans("0123456789", "०१२३४५६७८९")
@@ -116,24 +119,27 @@ def fit(draw, text, max_w, max_h, sizes, weight, line_gap=1.42, max_lines=None):
     return f, lines, lh
 
 
-def make_overlay(headline, summary, source) -> Image.Image:
+def make_overlay(headline, summary, source=None) -> Image.Image:
+    """`source` is accepted for compatibility but never drawn: no outlet credit on screen."""
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
 
     # --- tag row: "News Shorts" + Nepali date chip, sitting on the photo's bottom edge
     tf = font(30, "Bold")
-    tw = int(d.textlength(config.CHANNEL_TAG, font=tf)) + 44
-    d.rectangle((0, TAG_Y, tw, TAG_Y + TAG_H), fill=RED)
-    d.text((22, TAG_Y + TAG_H / 2), config.CHANNEL_TAG, font=tf, fill=WHITE, anchor="lm")
+    tw = int(d.textlength(config.CHANNEL_TAG, font=tf)) + 48
+    x0 = SAFE_X - 6
+    d.rounded_rectangle((x0, TAG_Y + 4, x0 + tw, TAG_Y + TAG_H - 2), radius=12, fill=RED)
+    d.text((x0 + tw / 2, TAG_Y + TAG_H / 2 + 1), config.CHANNEL_TAG, font=tf, fill=WHITE, anchor="mm")
     date = nepali_date()
     df = font(32, "Bold")
-    dw = int(d.textlength(date, font=df)) + 44
-    d.rectangle((W - dw, TAG_Y, W, TAG_Y + TAG_H), fill=RED)
-    d.text((W - dw / 2, TAG_Y + TAG_H / 2), date, font=df, fill=WHITE, anchor="mm")
+    dw = int(d.textlength(date, font=df)) + 48
+    x1 = W - SAFE_X + 6
+    d.rounded_rectangle((x1 - dw, TAG_Y + 4, x1, TAG_Y + TAG_H - 2), radius=12, fill=RED)
+    d.text((x1 - dw / 2, TAG_Y + TAG_H / 2 + 1), date, font=df, fill=WHITE, anchor="mm")
 
     # --- headline bar (red, white bold text, up to 2 lines)
     d.rectangle((0, HEAD_Y, W, HEAD_Y + HEAD_H), fill=RED)
-    f, lines, lh = fit(d, headline, W - 80, HEAD_H - 20, range(66, 41, -2), "Bold", 1.38, max_lines=2)
+    f, lines, lh = fit(d, headline, W - 2 * SAFE_X, HEAD_H - 20, range(62, 37, -2), "Bold", 1.38, max_lines=2)
     y = HEAD_Y + (HEAD_H - lh * len(lines)) / 2 + lh / 2
     for ln in lines:
         d.text((W / 2, y), ln, font=f, fill=WHITE, anchor="mm")
@@ -142,18 +148,17 @@ def make_overlay(headline, summary, source) -> Image.Image:
     # --- white body card with dark text: max contrast
     d.rectangle((0, CARD_Y, W, CARD_Y + CARD_H), fill=WHITE)
     d.rectangle((0, CARD_Y, 14, CARD_Y + CARD_H), fill=RED)
-    pad = 54
-    f, lines, lh = fit(d, summary, W - pad * 2, CARD_H - 50, range(56, 35, -2), "Bold", 1.5)
+    pad = SAFE_X
+    f, lines, lh = fit(d, summary, W - pad * 2, CARD_H - 50, range(54, 33, -2), "Bold", 1.5)
     y = CARD_Y + (CARD_H - lh * len(lines)) / 2 + lh / 2
     for ln in lines:
         d.text((pad, y), ln, font=f, fill=INK, anchor="lm")
         y += lh
 
-    # --- footer: handle + source credit
+    # --- footer: channel handle only (centred, inside the safe area)
     d.rectangle((0, FOOT_Y, W, H), fill=DARK)
     ff = font(26, "Medium")
-    d.text((24, (FOOT_Y + H) / 2), config.CHANNEL_HANDLE, font=ff, fill=WHITE, anchor="lm")
-    d.text((W - 24, (FOOT_Y + H) / 2), f"Source: {source}", font=ff, fill=(210, 210, 210), anchor="rm")
+    d.text((W / 2, (FOOT_Y + H) / 2), config.CHANNEL_HANDLE, font=ff, fill=WHITE, anchor="mm")
     return im
 
 
@@ -219,7 +224,7 @@ color=c=black:s={W}x{H}:r={config.FPS}:d={dur:.2f}[bg];
 [bg][top]overlay=0:0[v1];
 [v1][bot]overlay=0:{BOT_Y}[v2];
 [v2][2:v]overlay=0:0[v3];
-[v3][3:v]overlay=x='-mod(t*170,{period})':y={TICK_Y}:shortest=1,format=yuv420p[v];
+[v3][3:v]overlay=x='-mod(t*170,{period})':y={TICK_Y}:shortest=1,setsar=1,format=yuv420p[v];
 """
         inputs = ["-loop", "1", "-framerate", str(config.FPS), "-t", f"{dur:.2f}", "-i", str(td / "top.jpg"),
                   "-loop", "1", "-framerate", str(config.FPS), "-t", f"{dur:.2f}", "-i", str(td / "bot.jpg"),
@@ -238,7 +243,7 @@ color=c=black:s={W}x{H}:r={config.FPS}:d={dur:.2f}[bg];
         filter_graph = graph.strip().replace("\n", "")
         cmd = ["ffmpeg", "-v", "error", "-y", *inputs, "-filter_complex", filter_graph,
                "-map", "[v]", "-map", "[a]", "-t", f"{dur:.2f}",
-               "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-r", str(config.FPS),
+               "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-r", str(config.FPS), "-aspect", "9:16",
                "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", str(out_path)]
         r = subprocess.run(cmd, capture_output=True, text=True)
         if r.returncode:
