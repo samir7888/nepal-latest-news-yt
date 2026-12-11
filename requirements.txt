@@ -1,0 +1,10 @@
+feedparser
+requests
+beautifulsoup4
+Pillow
+numpy
+nepali-datetime
+google-api-python-client
+google-auth-oauthlib
+edge-tts
+gtts

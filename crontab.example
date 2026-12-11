@@ -1,0 +1,5 @@
+# Nepal-time schedule (needs a cron that supports CRON_TZ, e.g. cronie/Vixie on Linux). Edit the path.
+CRON_TZ=Asia/Kathmandu
+0 7,11,14,17,22 * * *  cd /path/to/nepali-shorts-bot && python3 main.py run --kind short >> run.log 2>&1
+0 8,20          * * *  cd /path/to/nepali-shorts-bot && python3 main.py run --kind long  >> run.log 2>&1
+# or skip cron and keep one process alive:  python3 main.py schedule

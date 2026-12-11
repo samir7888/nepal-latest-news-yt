@@ -1,0 +1,41 @@
+# Nepal time = UTC+5:45.  Shorts 07:00 11:00 14:00 17:00 22:00 NPT = 01:15 05:15 08:15 11:15 16:15 UTC
+#                         Bulletin 08:00 20:00 NPT = 02:15 14:15 UTC.   (GitHub may start jobs 5-30 min late.)
+# Secrets: YT_CLIENT_SECRET_JSON, YT_TOKEN_JSON (contents of data/client_secret.json and data/token.json
+# after `python main.py auth`), GEMINI_API_KEY.
+name: nepali-news
+on:
+  schedule:
+    - cron: "15 1,5,8,11,16 * * *"   # shorts
+    - cron: "15 2,14 * * *"          # long bulletin
+  workflow_dispatch:
+    inputs:
+      kind: {description: "short or long", default: "short"}
+concurrency: nepali-news
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg libraqm0 && pip install -r requirements.txt
+      - uses: actions/cache@v4          # rolling cache = remembers used news (48 h TTL enforced in state.db)
+        with:
+          path: data/state.db
+          key: state-${{ github.run_id }}
+          restore-keys: state-
+      - run: |
+          mkdir -p data
+          echo '${{ secrets.YT_CLIENT_SECRET_JSON }}' > data/client_secret.json
+          echo '${{ secrets.YT_TOKEN_JSON }}' > data/token.json
+      - name: pick job kind
+        run: |
+          S="${{ github.event.schedule }}"
+          if [ "$S" = "15 2,14 * * *" ]; then echo "KIND=long" >> $GITHUB_ENV
+          elif [ -n "$S" ]; then echo "KIND=short" >> $GITHUB_ENV
+          else echo "KIND=${{ github.event.inputs.kind }}" >> $GITHUB_ENV; fi
+      - run: python main.py run --kind $KIND
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CHANNEL_HANDLE: ${{ vars.CHANNEL_HANDLE }}
