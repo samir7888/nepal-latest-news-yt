@@ -163,9 +163,9 @@ def make_overlay(headline, summary, source=None) -> Image.Image:
 
 
 def make_ticker() -> tuple[Image.Image, int]:
-    """Seamless red strip with repeating 'NEW RELEASE' text; returns (image, loop period px)."""
+    """Seamless red strip with repeating 'SUBSCRIBE' text; returns (image, loop period px)."""
     f = font(26, "Bold")
-    unit = "NEW RELEASE   |   "
+    unit = "SUBSCRIBE   |   "
     d0 = ImageDraw.Draw(Image.new("RGB", (1, 1)))
     uw = int(d0.textlength(unit, font=f))
     reps = math.ceil((W + uw) / uw) + 1

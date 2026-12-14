@@ -1,7 +1,7 @@
 # Nepali News → YouTube (Shorts at peak times + twice-daily bulletin)
 
 Layout copied from your reference: **top photo → red headline bar → white text card (dark text) →
-scrolling "NEW RELEASE" ticker → bottom photo → footer (handle + source credit)**, 1080×1920,
+scrolling "SUBSCRIBE" ticker → bottom photo → footer (handle + source credit)**, 1080×1920,
 background news music, slow zoom on both photos, Nepali (Bikram Sambat) date chip.
 
 ## Two products, Nepal-time schedule

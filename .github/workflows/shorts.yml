@@ -1,13 +1,14 @@
-# Nepal time = UTC+5:45.  Shorts 07:00 11:00 14:00 17:00 22:00 NPT = 01:15 05:15 08:15 11:15 16:15 UTC
-#                         Bulletin 08:00 20:00 NPT = 02:15 14:15 UTC.   (GitHub may start jobs 5-30 min late.)
+# Nepal time = UTC+5:45.  Shorts every 2h NPT (07:03 09:03 11:03 13:03 15:03 17:03 19:03 21:03 23:03 01:03 03:03 05:03)
+#                         = 01:18 03:18 05:18 07:18 09:18 11:18 13:18 15:18 17:18 19:18 21:18 23:18 UTC.
+#                         Bulletin 08:07 20:07 NPT = 02:22 14:22 UTC.
+#   Off-peak minutes (:18/:22) avoid GitHub Actions :00/:15/:30/:45 cron drops, and odd UTC hours avoid colliding with 02/14 bulletin.
 # Secrets: YT_CLIENT_SECRET_JSON, YT_TOKEN_JSON (contents of data/client_secret.json and data/token.json
 # after `python main.py auth`), GEMINI_API_KEY.
 name: nepali-news
 on:
   schedule:
-    - cron: "15 */2 * * *" # shorts
-   # shorts
-    - cron: "15 2,14 * * *"          # long bulletin
+    - cron: "18 1,3,5,7,9,11,13,15,17,19,21,23 * * *"  # shorts: every 2h (Nepal time)
+    - cron: "22 2,14 * * *"                             # long bulletin: 08:07 & 20:07 NPT
   workflow_dispatch:
     inputs:
       kind: {description: "short or long", default: "short"}
@@ -33,10 +34,11 @@ jobs:
       - name: pick job kind
         run: |
           S="${{ github.event.schedule }}"
-          if [ "$S" = "15 2,14 * * *" ]; then echo "KIND=long" >> $GITHUB_ENV
+          if [ "$S" = "22 2,14 * * *" ]; then echo "KIND=long" >> $GITHUB_ENV
           elif [ -n "$S" ]; then echo "KIND=short" >> $GITHUB_ENV
           else echo "KIND=${{ github.event.inputs.kind }}" >> $GITHUB_ENV; fi
       - run: python main.py run --kind $KIND
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          CHANNEL_HANDLE: ${{ vars.CHANNEL_HANDLE }}
+          CHANNEL_HANDLE: ${{ vars.CHANNEL_HANDLE || 'Nepal Latest News' }}
+          MAX_UPLOADS_PER_DAY: ${{ vars.MAX_UPLOADS_PER_DAY || '14' }}

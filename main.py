@@ -72,8 +72,11 @@ def cycle(dry_run=False):
                     state.mark_seen(sib.url, sib.title, "short")
                 state.record_upload(vid, item.url, "short", item.source, story.title, story.category)
                 return vid
-            except Exception:
+            except Exception as e:
                 log.exception("failed on %s", item.url)
+                if "quotaExceeded" in str(e):
+                    log.warning("YouTube quota exceeded - stopping cycle without marking stories seen")
+                    return None
                 if not dry_run:
                     state.mark_seen(item.url, item.title, "short")  # don't retry a broken story forever
             break  # rendered or failed hard: move to the next story
