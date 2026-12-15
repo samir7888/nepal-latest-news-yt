@@ -81,6 +81,12 @@ PRIVACY = os.environ.get("YT_PRIVACY", "public")  # public | unlisted | private
 # videos.insert costs 1,600 quota units; default project quota is 10,000/day => 6 uploads.
 MAX_UPLOADS_PER_DAY = int(os.environ.get("MAX_UPLOADS_PER_DAY", 7))  # 5 shorts + 2 long
 
+# ---- Facebook Page -----------------------------------------------------------
+# Permanent Page access token (Graph API). App ID is stored for reference/config.
+FB_APP_ID = os.environ.get("FB_APP_ID", "")
+FB_PAGE_ID = os.environ.get("FB_PAGE_ID", "")  # optional; resolved from token (/me) when empty
+FB_PAGE_ACCESS_TOKEN = os.environ.get("FB_PAGE_ACCESS_TOKEN") or os.environ.get("FB_PAGE_TOKEN", "")
+
 # ---- schedule (Nepal time) ---------------------------------------------------
 TZ = "Asia/Kathmandu"
 SHORT_TIMES = [t.strip() for t in os.environ.get("SHORT_TIMES", "07:00,11:00,14:00,17:00,22:00").split(",")]

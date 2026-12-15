@@ -1,4 +1,4 @@
-# Nepali News → YouTube (Shorts at peak times + twice-daily bulletin)
+# Nepali News → YouTube + Facebook Page (Shorts at peak times + twice-daily bulletin)
 
 Layout copied from your reference: **top photo → red headline bar → white text card (dark text) →
 scrolling "SUBSCRIBE" ticker → bottom photo → footer (handle + source credit)**, 1080×1920,
@@ -35,6 +35,8 @@ python main.py demo                   # offline test -> output/demo.mp4
 ```
 **YouTube:** Google Cloud Console → new project → enable *YouTube Data API v3* → OAuth client ID
 (type *Desktop*) → save as `data/client_secret.json` → `python main.py auth` (browser login once).
+
+**Facebook (optional):** create a Meta app + Page access token with permission to publish videos to your Page, then set `FB_APP_ID` and `FB_PAGE_ACCESS_TOKEN` (and optionally `FB_PAGE_ID`). When configured, each rendered video is uploaded to YouTube and then to the Facebook Page. For GitHub Actions, add `FB_APP_ID` and `FB_PAGE_ACCESS_TOKEN` as repository secrets.
 
 ```bash
 python main.py demo-long                  # offline test bulletin (placeholder hum instead of speech)

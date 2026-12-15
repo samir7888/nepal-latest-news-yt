@@ -68,6 +68,12 @@ def cycle(dry_run=False):
                     return out
                 from src import uploader
                 vid = uploader.upload(out, meta, kind="short")
+                try:
+                    from src import facebook_uploader
+                    if facebook_uploader.enabled():
+                        facebook_uploader.upload(out, meta, kind="short")
+                except Exception as e:
+                    log.warning("Facebook upload failed (YouTube upload already succeeded): %s", e)
                 for sib in story.items:  # same event from every outlet is now "used"
                     state.mark_seen(sib.url, sib.title, "short")
                 state.record_upload(vid, item.url, "short", item.source, story.title, story.category)

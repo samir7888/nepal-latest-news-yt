@@ -3,7 +3,7 @@
 #                         Bulletin 08:07 20:07 NPT = 02:22 14:22 UTC.
 #   Off-peak minutes (:18/:22) avoid GitHub Actions :00/:15/:30/:45 cron drops, and odd UTC hours avoid colliding with 02/14 bulletin.
 # Secrets: YT_CLIENT_SECRET_JSON, YT_TOKEN_JSON (contents of data/client_secret.json and data/token.json
-# after `python main.py auth`), GEMINI_API_KEY.
+# after `python main.py auth`), GEMINI_API_KEY, FB_APP_ID, FB_PAGE_ACCESS_TOKEN (optional, for Facebook Page uploads).
 name: nepali-news
 on:
   schedule:
@@ -42,3 +42,6 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           CHANNEL_HANDLE: ${{ vars.CHANNEL_HANDLE || 'Nepal Latest News' }}
           MAX_UPLOADS_PER_DAY: ${{ vars.MAX_UPLOADS_PER_DAY || '14' }}
+          FB_APP_ID: ${{ secrets.FB_APP_ID }}
+          FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}

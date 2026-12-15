@@ -587,6 +587,12 @@ def run(dry_run=False):
         uploader.set_thumbnail(vid, res["thumb"])
     except Exception as e:
         log.warning("thumbnail not set (channel may need phone verification): %s", e)
+    try:
+        from . import facebook_uploader
+        if facebook_uploader.enabled():
+            facebook_uploader.upload(out, meta, kind="long")
+    except Exception as e:
+        log.warning("Facebook upload failed (YouTube upload already succeeded): %s", e)
     for s in res["stories"]:
         state.mark_seen(s["item"].url, s["item"].title, "long")
     state.record_upload(vid, "bulletin", "long", "", "", "bulletin")
