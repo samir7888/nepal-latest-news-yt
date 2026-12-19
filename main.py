@@ -182,7 +182,7 @@ def demo_long():
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["auth", "run", "schedule", "demo", "demo-long"])
+    ap.add_argument("cmd", choices=["auth", "run", "schedule", "demo", "demo-long", "fb-check"])
     ap.add_argument("--kind", choices=["short", "long"], default="short")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
@@ -190,6 +190,11 @@ def main():
     if a.cmd == "auth":
         from src import uploader
         return uploader.authorize()
+    if a.cmd == "fb-check":
+        from src import facebook_uploader
+        ok, msg = facebook_uploader.check_token()
+        print(msg)
+        return 0 if ok else 1
     if a.cmd == "demo":
         return demo()
     if a.cmd == "demo-long":

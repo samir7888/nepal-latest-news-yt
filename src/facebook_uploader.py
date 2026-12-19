@@ -15,6 +15,32 @@ def enabled():
     return bool(config.FB_PAGE_ACCESS_TOKEN)
 
 
+def check_token():
+    """Return (ok, message) for the configured Page token."""
+    if not enabled():
+        return False, "FB_PAGE_ACCESS_TOKEN is not set"
+    try:
+        r = requests.get(
+            f"{GRAPH_API}/me",
+            params={"access_token": config.FB_PAGE_ACCESS_TOKEN, "fields": "id,name"},
+            timeout=config.HTTP_TIMEOUT,
+        )
+        data = r.json()
+    except Exception as e:
+        return False, f"Token check request failed: {e}"
+    err = (data or {}).get("error") or {}
+    if err:
+        msg = err.get("message", "unknown error")
+        code = err.get("code")
+        sub = err.get("error_subcode")
+        hint = ""
+        if code == 190:
+            hint = " Generate a new Page access token and update FB_PAGE_ACCESS_TOKEN in .env (and GitHub secrets if used), then restart the bot."
+        return False, f"Facebook token invalid (code={code} subcode={sub}): {msg}.{hint}"
+    name = data.get("name") or data.get("id") or "unknown"
+    return True, f"Token OK for Page: {name} ({data.get('id', '?')})"
+
+
 def _page_id():
     if config.FB_PAGE_ID:
         return config.FB_PAGE_ID
@@ -36,7 +62,16 @@ def _post(url, data, files=None):
     r = requests.post(url, data=data, files=files, timeout=max(config.HTTP_TIMEOUT, 120))
     if not r.ok:
         # Avoid leaking the access token in logs; Facebook error bodies don't include it.
-        raise RuntimeError(f"Facebook API {r.status_code}: {r.text[:500]}")
+        body = r.text[:500]
+        hint = ""
+        try:
+            err = (r.json() or {}).get("error") or {}
+            if err.get("code") == 190:
+                hint = (" (Facebook access token expired/invalid. Generate a new Page access token and update "
+                        "FB_PAGE_ACCESS_TOKEN in .env / GitHub secrets, then restart the bot.)")
+        except Exception:
+            pass
+        raise RuntimeError(f"Facebook API {r.status_code}: {body}{hint}")
     return r.json()
 
 
