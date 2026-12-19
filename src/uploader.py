@@ -1,4 +1,5 @@
 """YouTube Data API v3 upload (resumable)."""
+import json
 import logging
 
 from google.auth.transport.requests import Request
@@ -22,8 +23,29 @@ def authorize():
     print("Saved", config.TOKEN_FILE)
 
 
+def _load_creds():
+    raw = config.TOKEN_FILE.read_text(encoding="utf-8-sig").strip()
+    # tolerate secrets accidentally wrapped in quotes by shell/secret storage
+    if len(raw) >= 2 and raw[0] == raw[-1] and raw[0] in ("'", '"') and not raw.lstrip("'\"").startswith("{"):
+        raw = raw[1:-1].strip()
+    try:
+        info = json.loads(raw)
+    except json.JSONDecodeError:
+        # tolerate leading/trailing garbage (e.g. shell-echo artifacts around the JSON)
+        start = raw.find("{")
+        if start == -1:
+            raise
+        info, _ = json.JSONDecoder().raw_decode(raw, start)
+    # tolerate double-encoded JSON (a JSON string containing the token object)
+    if isinstance(info, str):
+        info = json.loads(info)
+    if not isinstance(info, dict):
+        raise ValueError(f"{config.TOKEN_FILE} must contain a JSON object, got {type(info).__name__}")
+    return Credentials.from_authorized_user_info(info, SCOPES)
+
+
 def _service():
-    creds = Credentials.from_authorized_user_file(str(config.TOKEN_FILE), SCOPES)
+    creds = _load_creds()
     if not creds.valid:
         creds.refresh(Request())
         config.TOKEN_FILE.write_text(creds.to_json())

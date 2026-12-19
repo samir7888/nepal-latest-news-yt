@@ -27,10 +27,14 @@ jobs:
           path: data/state.db
           key: state-${{ github.run_id }}
           restore-keys: state-
-      - run: |
+      - name: write credentials
+        env:
+          YT_CLIENT_SECRET_JSON: ${{ secrets.YT_CLIENT_SECRET_JSON }}
+          YT_TOKEN_JSON: ${{ secrets.YT_TOKEN_JSON }}
+        run: |
           mkdir -p data
-          echo '${{ secrets.YT_CLIENT_SECRET_JSON }}' > data/client_secret.json
-          echo '${{ secrets.YT_TOKEN_JSON }}' > data/token.json
+          printf '%s' "$YT_CLIENT_SECRET_JSON" > data/client_secret.json
+          printf '%s' "$YT_TOKEN_JSON" > data/token.json
       - name: pick job kind
         run: |
           S="${{ github.event.schedule }}"
