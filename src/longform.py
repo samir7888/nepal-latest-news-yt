@@ -1,7 +1,6 @@
 """2-3 minute Nepali TV-style news bulletin (1920x1080).
 
-Structure (like a real channel):  animated opening sting + logo  ->  anchor greeting + headlines board
--> story by story (Ken-Burns photos, lower-third, scrolling ticker, anchor voice)  ->  sign-off + subscribe card.
+Structure (like a real channel):  animated opening sting + logo  ->  story by story (Ken-Burns photos, lower-third, scrolling ticker, anchor voice)  ->  sign-off + subscribe card.
 Each scene is drawn at full size, piped to ffmpeg as its own mp4 (rendered in parallel), then joined
 with the concat demuxer (-c copy) and mixed with voice + music + stings."""
 import logging
@@ -548,9 +547,13 @@ def make_thumbnail(stories, date_full: str, out):
 # ------------------------------------------------------------------ assembly of one bulletin
 def produce(stories, out_path, td):
     """stories: [{headline, narration, source, images:[PIL], item}] (already ordered by importance).
+    Only stories that have at least one image are rendered.
     Returns dict(path, total, chapters[(sec,title)], stories(used), thumb)."""
     td = Path(td)
     date_full, date_short = longscript.today_ne()
+    stories = [s for s in stories if s.get("images")]
+    if len(stories) < 2:
+        raise RuntimeError("not enough stories with images")
 
     # 1) speech for every story (parallel) at 1x speed - drop stories whose voice fails
     def say(i):
@@ -568,62 +571,35 @@ def produce(stories, out_path, td):
     if len(stories) < 2:
         raise RuntimeError("not enough narrated stories")
 
-    # 2) choose how many stories fit in ~3 min
-    est_fixed = INTRO_S + 4.0 + (0.5 + 11 + TAIL_S)
-    sel, total = [], est_fixed
+    # 2) choose how many stories fit (at least LONG_MIN_STORIES when available, up to LONG_MAX_STORIES)
+    outro_mp3 = td / "outro.mp3"
+    outro_dur = tts.synth(longscript.outro_text(), outro_mp3, speed=1.0)
+    out_dur = 0.5 + outro_dur + TAIL_S
+    sel, total = [], INTRO_S + out_dur
     for s in stories:
-        add = 0.5 + s["vdur"] + 0.7 + 3.6
+        add = 0.5 + s["vdur"] + 0.7
         if len(sel) >= config.LONG_MAX_STORIES or (len(sel) >= config.LONG_MIN_STORIES and total + add > config.LONG_MAX_SECONDS):
             break
         sel.append(s)
         total += add
-    cache = {}
 
-    def voice_for(key, text, speed=1.0):
-        if key not in cache:
-            p = td / f"v_{len(cache)}.mp3"
-            cache[key] = (str(p), tts.synth(text, p, speed=speed))
-        return cache[key]
-
-    while True:
-        heads = [voice_for(f"h{i}", longscript.headline_line(i, s["headline"]), speed=1.2) for i, s in enumerate(sel)]
-        outro = voice_for("outro", longscript.outro_text(), speed=1.0)
-        board_dur = 0.4 + sum(h[1] for h in heads) + max(0, len(heads) - 1) * GAP + 0.7
-        story_durs = [0.5 + s["vdur"] + 0.7 for s in sel]
-        out_dur = 0.5 + outro[1] + TAIL_S
-        total = INTRO_S + board_dur + sum(story_durs) + out_dur
-        if total > config.LONG_MAX_SECONDS + 10 and len(sel) > config.LONG_MIN_STORIES:
-            sel = sel[:-1]
-            continue
-        break
-
-    # 3) timeline + scenes
+    # 3) timeline + scenes (Intro -> directly into main news Story scenes -> Outro)
     plates = [[make_plate(im) for im in s["images"][:3]] for s in sel]
     scenes = [Intro(date_full)]
     voices = []
     t = INTRO_S
-    vt = t + 0.4
-    reveals = []
-    for idx, h in enumerate(heads):
-        if idx > 0:
-            vt += GAP
-        reveals.append((vt - t, vt - t + h[1]))
-        voices.append((h[0], vt))
-        vt += h[1]
-    board = Board(plates[0][0], [s["headline"] for s in sel], reveals)
-    scenes.append(board)
-    t += board.dur
-    chapters = [(0, "शीर्ष समाचार | Headlines")]
+    chapters = []
     for i, s in enumerate(sel):
-        sc = Story(story_durs[i], plates[i], s["headline"], s["source"], i, len(sel))
+        dur = 0.5 + s["vdur"] + 0.7
+        sc = Story(dur, plates[i], s["headline"], s["source"], i, len(sel))
         scenes.append(sc)
         voices.append((s["voice"], t + 0.5))
-        chapters.append((t, s["headline"]))
+        chapters.append((0 if i == 0 else t, s["headline"]))
         t += sc.dur
     outro_start = t
     chapters.append((t, "समापन | Sign-off"))
     scenes.append(Outro(out_dur))
-    voices.append((outro[0], t + 0.5))
+    voices.append((str(outro_mp3), t + 0.5))
     t += scenes[-1].dur
 
     chrome_args = ([s["headline"] for s in sel], date_short)
@@ -684,22 +660,25 @@ def run(dry_run=False):
         log.warning("daily upload cap reached - skipping long video")
         return None
     items = [i for i in sources.fetch_latest() if not state.is_seen(i.url, i.title, "long")]
-    # trending priority: one article per story, most trending stories first
+    # trending priority: pick stories that have usable photos (at least LONG_MIN_STORIES when available)
     ranked = trending.rank(items, "long")
     cands, tried = [], 0
-    for it in [st.items[0] for st in ranked] or _interleave(items):
-        if len(cands) >= config.LONG_MAX_STORIES + 2 or tried >= 40:
+    groups = [st.items[:2] for st in ranked] if ranked else [[it] for it in _interleave(items)]
+    for grp in groups:
+        if len(cands) >= config.LONG_MAX_STORIES + 3 or tried >= 80:
             break
-        if any(state.similar(it.title, c.title) for c in cands):
-            continue
-        tried += 1
-        try:
-            sources.enrich(it)
-            it.images = sources.download_images(it, want=3, min_side=520)
-        except Exception:
-            continue
-        if it.images:
-            cands.append(it)
+        for it in grp:
+            if any(state.similar(it.title, c.title) for c in cands):
+                break
+            tried += 1
+            try:
+                sources.enrich(it)
+                it.images = sources.download_images(it, want=3, min_side=520)
+            except Exception:
+                continue
+            if it.images:
+                cands.append(it)
+                break
     log.info("long: %d candidate stories with photos", len(cands))
     if len(cands) < 2:
         log.warning("not enough fresh stories for a bulletin")
@@ -708,6 +687,10 @@ def run(dry_run=False):
     for s in stories:
         s["source"], s["images"] = s["item"].source, s["item"].images
         s["headline"], s["narration"] = seo.scrub(s["headline"]), seo.scrub(s["narration"])
+    stories = [s for s in stories if s["images"]]
+    if len(stories) < 2:
+        log.warning("not enough stories with images")
+        return None
     for k in ("title", "description"):
         if extras.get(k):
             extras[k] = seo.scrub(extras[k])

@@ -96,7 +96,7 @@ LONG_TIMES = [t.strip() for t in os.environ.get("LONG_TIMES", "08:00,20:00").spl
 CHANNEL_NAME = os.environ.get("CHANNEL_NAME", "Nepal Latest News")
 CHANNEL_NAME_NE = os.environ.get("CHANNEL_NAME_NE", "नेपाल लेटेस्ट न्युज")
 LW, LH = 1920, 1080
-LONG_MAX_SECONDS = float(os.environ.get("LONG_MAX_SECONDS", 178))   # target 2-3 minutes
-LONG_MIN_STORIES, LONG_MAX_STORIES = 3, 8
+LONG_MAX_SECONDS = float(os.environ.get("LONG_MAX_SECONDS", 300))   # target ~3-5 minutes (10+ stories)
+LONG_MIN_STORIES, LONG_MAX_STORIES = 10, 12
 LONG_VOICE = os.environ.get("LONG_VOICE", "ne-NP-SagarNeural")     # male anchor; ne-NP-HemkalaNeural = female
 TTS_BACKEND = os.environ.get("TTS_BACKEND", "auto")                 # auto | edge | gtts | fake(test)
