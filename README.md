@@ -21,7 +21,7 @@ or use `crontab.example` / `.github/workflows/shorts.yml`.
 ### Bulletin (long form)
 1. Collect up to 10 fresh stories that have photos (kept separate from the Shorts memory, so a story can appear in both, never twice in bulletins within 48 h).
 2. Gemini writes an anchor script (headline + 38-50 word narration per story, from article facts only); fallback = article text.
-3. Nepali voice (Microsoft Edge neural voice `ne-NP-HemkalaNeural`; falls back to Google gTTS) reads: greeting -> headlines -> each story -> sign-off.
+3. Nepali voice (Microsoft Edge male neural voice `ne-NP-SagarNeural`; falls back to Google gTTS) reads: main headlines (1.2x) -> each story (1x) -> sign-off.
 4. Picture: animated logo sting -> headlines board (row highlights as it is read) -> per story: 1-3 photos with slow zoom/pan + crossfade, lower-third headline, source chip, scrolling "ताजा अपडेट" ticker, channel bug, date -> "धन्यवाद" + animated subscribe card. News-bed music ducks under the voice and swells on the opening/closing sting.
 5. Upload with a generated thumbnail, chapter timestamps, source links for every story, tags, keywords, hashtags, and an AI-voice disclosure line.
 Length auto-fits to <= ~3 min by dropping the least important stories.
@@ -48,7 +48,7 @@ python main.py schedule                   # go live on the Nepal-time schedule
 ## Customize
 - **Music:** put royalty-free `.mp3` in `assets/music/` (random pick). Empty = a generated placeholder beat.
 - **Voice-over:** `VOICEOVER=true` adds Nepali TTS (`ne-NP-HemkalaNeural` / `ne-NP-SagarNeural`), music ducks under it.
-- **Bulletin narration:** Nepali Edge neural speech runs 20% faster (`LONG_VOICE`, default `ne-NP-HemkalaNeural`); Google TTS fallback is sped up to match. Scene timing follows the generated speech duration.
+- **Bulletin narration:** Nepali Edge male neural speech (`LONG_VOICE`, default `ne-NP-SagarNeural`) reads the opening main headlines at 1.2x speed and the story narration at 1x speed; Google TTS fallback matches the speed. Scene timing follows the generated speech duration.
 - **Font:** Google Fonts Mukta is used by default. Set `FONT_FAMILY` to `Hind`, `Noto Sans Devanagari`, or `Poppins` in `.env` to switch. Google Fonts files and OFL licenses are bundled in `assets/fonts/`.
 - Colors/positions: constants at the top of `src/render.py`.
 

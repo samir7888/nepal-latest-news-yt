@@ -385,25 +385,163 @@ def mix_audio(video, voices, total, outro_start, out):
         raise RuntimeError("audio mix failed:\n" + r.stderr[-1500:])
 
 
-def make_thumbnail(plate_src, headline, date_short, out):
+def _thumb_date_parts(date_full: str):
+    parts = date_full.split()
+    if "गते" in parts:
+        gi = parts.index("गते")
+        if gi >= 2 and gi + 1 < len(parts):
+            return f"आज {parts[gi - 2]}", parts[gi - 1], f"गते {parts[gi + 1]}"
+    day = parts[0].split("-")[0] if parts else ""
+    wd = parts[-1] if len(parts) > 1 else ""
+    return "आज", day, wd
+
+
+def _fit_one_line(draw, text: str, max_w: int, sizes):
+    text = " ".join(text.split())
+    for sz in sizes:
+        f = R.font(sz, "Bold")
+        if draw.textlength(text, font=f) <= max_w:
+            return f, text
+    f = R.font(sizes[-1], "Bold")
+    words = text.split()
+    while len(words) > 1 and draw.textlength(" ".join(words) + "…", font=f) > max_w:
+        words.pop()
+    trimmed = " ".join(words) + ("…" if words and len(words) < len(text.split()) else "")
+    while len(trimmed) > 1 and draw.textlength(trimmed, font=f) > max_w:
+        trimmed = trimmed[:-2] + "…"
+    return f, trimmed
+
+
+def _thumb_captions(story: dict) -> tuple[str, str]:
+    headline = " ".join((story.get("headline") or "").split())
+    narr = " ".join((story.get("narration") or "").split())
+    for prefix in longscript.CONNECT:
+        if prefix and narr.startswith(prefix):
+            narr = narr[len(prefix):].strip()
+    words = headline.split()
+    if len(headline) > 28 and len(words) >= 4:
+        mid = len(headline) / 2
+        best_i, best_d = 1, 1e9
+        acc = 0
+        for i in range(1, len(words)):
+            acc += len(words[i - 1]) + (1 if i > 1 else 0)
+            d = abs(acc - mid)
+            if d < best_d:
+                best_d, best_i = d, i
+        return " ".join(words[:best_i]), " ".join(words[best_i:])
+    sub = narr.split("।")[0].strip() if narr else ""
+    if not sub:
+        sub = "पूरा समाचार अपडेट"
+    return headline, sub
+
+
+def make_thumbnail(stories, date_full: str, out):
+    """TV-style 3-panel news bulletin thumbnail: navy date header, 3 photo panels, count + मुख्य समाचार."""
     TW, TH = 1280, 720
-    im = R.cover(plate_src, TW, TH, 0.3)
-    im = ImageEnhance.Contrast(im).enhance(1.12).convert("RGBA")
-    shade = Image.linear_gradient("L").resize((TW, TH))
-    im.paste(Image.new("RGBA", (TW, TH), (0, 0, 0, 215)), (0, 0), shade)
+    TOP_H, MID_H, CAP_H = 148, 412, 50
+    MID_Y, BOT_Y = TOP_H, TOP_H + MID_H
+    BOT_H, RED_W = TH - BOT_Y, 290
+    TH_RED, TH_YEL = (226, 14, 24), (255, 236, 0)
+
+    # 1) Top navy header with subtle vignette
+    yy = np.linspace(-1, 1, TOP_H)[:, None, None]
+    xx = np.linspace(-1, 1, TW)[None, :, None]
+    navy_base = np.array([[[8, 30, 68]]], dtype=float)
+    vig = 1.0 - 0.30 * np.clip(xx ** 2 * 0.5 + yy ** 2 * 0.9, 0, 1.4)
+    im = Image.new("RGBA", (TW, TH), (0, 0, 0, 255))
+    im.paste(Image.fromarray((navy_base * vig).astype("uint8")), (0, 0))
     d = ImageDraw.Draw(im)
-    chip = chip_layer("आजका मुख्य समाचार", RED, WHITE, 52, padx=40)
-    im.paste(chip, (40, 40), chip)
-    dc = chip_layer(date_short, GOLD, NAVY, 46, padx=30, h=chip.height)
-    im.paste(dc, (TW - dc.width - 40, 40), dc)
-    f, lines, lh = R.fit(d, headline, TW - 100, 300, range(110, 59, -4), "Bold", 1.25, max_lines=3)
-    y = TH - 70 - lh * len(lines)
-    for ln in lines:
-        d.text((50, y), ln, font=f, fill=WHITE, anchor="la", stroke_width=5, stroke_fill=(0, 0, 0))
-        y += lh
-    d.rectangle((0, TH - 18, TW, TH), fill=RED)
-    d.text((TW - 40, TH - 44), "NEPAL LATEST NEWS", font=R.font(34), fill=GOLD, anchor="rm", stroke_width=3, stroke_fill=(0, 0, 0))
-    im.convert("RGB").save(out, quality=90)
+
+    left_txt, day_txt, right_txt = _thumb_date_parts(date_full)
+    for sz in range(106, 56, -2):
+        hf = R.font(sz, "Bold")
+        df = R.font(max(44, int(sz * (0.94 if len(day_txt) <= 2 else 0.78))), "Bold")
+        diam = int(sz * 1.22)
+        gap = max(14, int(sz * 0.15))
+        lw, rw = d.textlength(left_txt, font=hf), d.textlength(right_txt, font=hf)
+        total_w = lw + gap + diam + gap + rw
+        if total_w <= TW - 44:
+            break
+    x0 = (TW - total_w) / 2
+    cy = TOP_H // 2
+    d.text((x0 + lw / 2 + 3, cy + 3), left_txt, font=hf, fill=(2, 8, 20), anchor="mm")
+    d.text((x0 + lw / 2, cy - 2), left_txt, font=hf, fill=WHITE, anchor="mm")
+    cx = x0 + lw + gap + diam / 2
+    r = diam / 2
+    d.ellipse((cx - r + 3, cy - r + 4, cx + r + 3, cy + r + 4), fill=(2, 8, 20))
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=TH_RED)
+    d.text((cx, cy - 1), day_txt, font=df, fill=WHITE, anchor="mm")
+    rx = cx + r + gap + rw / 2
+    d.text((rx + 3, cy + 3), right_txt, font=hf, fill=(2, 8, 20), anchor="mm")
+    d.text((rx, cy - 2), right_txt, font=hf, fill=WHITE, anchor="mm")
+
+    # 2) Middle 3-panel story grid (top caption / middle photo of person / bottom caption)
+    panels = list(stories[:3])
+    while len(panels) < 3 and stories:
+        # borrow extra image from first story if fewer than 3 stories exist
+        base = dict(stories[len(panels) % len(stories)])
+        imgs = stories[0].get("images") or []
+        if len(imgs) > len(panels):
+            base["images"] = [imgs[len(panels)]]
+        panels.append(base)
+
+    edges = [0, 426, 853, TW]
+    div = 4
+    for idx in range(3):
+        px0 = edges[idx] + (div // 2 if idx > 0 else div)
+        px1 = edges[idx + 1] - (div // 2 if idx < 2 else div)
+        pw = px1 - px0
+        st = panels[idx] if idx < len(panels) else {"headline": "", "narration": "", "images": []}
+        top_cap, bot_cap = _thumb_captions(st)
+
+        img_y0, img_y1 = MID_Y + CAP_H, BOT_Y - CAP_H
+        img_h = img_y1 - img_y0
+        imgs = st.get("images") or []
+        if imgs:
+            photo = R.cover(imgs[0], pw, img_h, 0.22)
+            photo = ImageEnhance.Contrast(photo).enhance(1.06)
+        else:
+            photo = Image.new("RGB", (pw, img_h), (24, 32, 52))
+        im.paste(photo, (px0, img_y0))
+
+        d.rectangle((px0, MID_Y, px1, img_y0 - 2), fill=WHITE)
+        d.rectangle((px0, img_y0 - 2, px1, img_y0), fill=(0, 0, 0))
+        tf, t_txt = _fit_one_line(d, top_cap, pw - 14, range(35, 17, -1))
+        d.text(((px0 + px1) / 2, MID_Y + (CAP_H - 2) / 2 - 1), t_txt, font=tf, fill=(12, 12, 12), anchor="mm")
+
+        d.rectangle((px0, img_y1, px1, img_y1 + 2), fill=(0, 0, 0))
+        d.rectangle((px0, img_y1 + 2, px1, BOT_Y), fill=WHITE)
+        bf, b_txt = _fit_one_line(d, bot_cap, pw - 14, range(35, 17, -1))
+        d.text(((px0 + px1) / 2, img_y1 + 2 + (CAP_H - 2) / 2 - 1), b_txt, font=bf, fill=(12, 12, 12), anchor="mm")
+
+    for ex in edges:
+        x_left = max(0, ex - div // 2) if 0 < ex < TW else (0 if ex == 0 else TW - div)
+        d.rectangle((x_left, MID_Y, x_left + div, BOT_Y), fill=(0, 0, 0))
+    d.rectangle((0, MID_Y, TW, MID_Y + 3), fill=(0, 0, 0))
+    d.rectangle((0, BOT_Y - 3, TW, BOT_Y), fill=(0, 0, 0))
+
+    # 3) Bottom banner: red news count box + yellow "मुख्य समाचार" bar
+    d.rectangle((0, BOT_Y, RED_W, TH), fill=TH_RED)
+    d.rectangle((RED_W, BOT_Y, TW, TH), fill=TH_YEL)
+    d.rectangle((RED_W - 2, BOT_Y, RED_W + 2, TH), fill=(0, 0, 0))
+
+    count_txt = str(max(1, len(stories))).translate(DIG)
+    for sz in range(148, 68, -4):
+        cf = R.font(sz, "Bold")
+        if d.textlength(count_txt, font=cf) <= RED_W - 36:
+            break
+    d.text((RED_W / 2 + 5, BOT_Y + BOT_H / 2 - 4), count_txt, font=cf, fill=(110, 0, 12), anchor="mm")
+    d.text((RED_W / 2, BOT_Y + BOT_H / 2 - 8), count_txt, font=cf, fill=WHITE, anchor="mm")
+
+    main_txt = "मुख्य समाचार"
+    for sz in range(132, 68, -4):
+        mf = R.font(sz, "Bold")
+        if d.textlength(main_txt, font=mf) <= (TW - RED_W) - 56:
+            break
+    ycx = RED_W + (TW - RED_W) / 2
+    d.text((ycx, BOT_Y + BOT_H / 2 - 12), main_txt, font=mf, fill=(10, 10, 10), anchor="mm")
+
+    im.convert("RGB").save(out, quality=92)
     return out
 
 
@@ -414,10 +552,10 @@ def produce(stories, out_path, td):
     td = Path(td)
     date_full, date_short = longscript.today_ne()
 
-    # 1) speech for every story (parallel) - drop stories whose voice fails
+    # 1) speech for every story (parallel) at 1x speed - drop stories whose voice fails
     def say(i):
         p = td / f"narr_{i}.mp3"
-        return i, str(p), tts.synth(stories[i]["narration"], p)
+        return i, str(p), tts.synth(stories[i]["narration"], p, speed=1.0)
     with ThreadPoolExecutor(3) as ex:
         res = {}
         for fut in [ex.submit(say, i) for i in range(len(stories))]:
@@ -431,7 +569,7 @@ def produce(stories, out_path, td):
         raise RuntimeError("not enough narrated stories")
 
     # 2) choose how many stories fit in ~3 min
-    est_fixed = INTRO_S + 7.5 + (0.5 + 11 + TAIL_S)
+    est_fixed = INTRO_S + 4.0 + (0.5 + 11 + TAIL_S)
     sel, total = [], est_fixed
     for s in stories:
         add = 0.5 + s["vdur"] + 0.7 + 3.6
@@ -441,17 +579,16 @@ def produce(stories, out_path, td):
         total += add
     cache = {}
 
-    def voice_for(key, text):
+    def voice_for(key, text, speed=1.0):
         if key not in cache:
             p = td / f"v_{len(cache)}.mp3"
-            cache[key] = (str(p), tts.synth(text, p))
+            cache[key] = (str(p), tts.synth(text, p, speed=speed))
         return cache[key]
 
     while True:
-        greet = voice_for("greet", longscript.greeting(date_full))
-        heads = [voice_for(f"h{i}", longscript.headline_line(i, s["headline"])) for i, s in enumerate(sel)]
-        outro = voice_for("outro", longscript.outro_text())
-        board_dur = 0.5 + greet[1] + sum(GAP + h[1] for h in heads) + 0.7
+        heads = [voice_for(f"h{i}", longscript.headline_line(i, s["headline"]), speed=1.2) for i, s in enumerate(sel)]
+        outro = voice_for("outro", longscript.outro_text(), speed=1.0)
+        board_dur = 0.4 + sum(h[1] for h in heads) + max(0, len(heads) - 1) * GAP + 0.7
         story_durs = [0.5 + s["vdur"] + 0.7 for s in sel]
         out_dur = 0.5 + outro[1] + TAIL_S
         total = INTRO_S + board_dur + sum(story_durs) + out_dur
@@ -465,11 +602,11 @@ def produce(stories, out_path, td):
     scenes = [Intro(date_full)]
     voices = []
     t = INTRO_S
-    vt = t + 0.5
-    voices.append((greet[0], vt))
-    reveals, vt = [], vt + greet[1]
-    for h in heads:
-        vt += GAP
+    vt = t + 0.4
+    reveals = []
+    for idx, h in enumerate(heads):
+        if idx > 0:
+            vt += GAP
         reveals.append((vt - t, vt - t + h[1]))
         voices.append((h[0], vt))
         vt += h[1]
@@ -492,7 +629,7 @@ def produce(stories, out_path, td):
     chrome_args = ([s["headline"] for s in sel], date_short)
     video, total = render_scenes(scenes, chrome_args, td)
     mix_audio(video, voices, total, outro_start, out_path)
-    thumb = make_thumbnail(plates[0][0], sel[0]["headline"], date_short, str(Path(out_path).with_suffix(".jpg")))
+    thumb = make_thumbnail(sel, date_full, str(Path(out_path).with_suffix(".jpg")))
     return {"path": out_path, "total": total, "chapters": chapters, "stories": sel, "thumb": thumb,
             "date_short": date_short, "date_full": date_full}
 

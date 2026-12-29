@@ -134,7 +134,7 @@ def greeting(date_full):
 
 
 def headline_line(n, headline):
-    return f"{ORDINALS[n]} समाचार। {headline}।"
+    return f"{headline.rstrip('।')}।"
 
 
 def outro_text():

@@ -98,5 +98,5 @@ CHANNEL_NAME_NE = os.environ.get("CHANNEL_NAME_NE", "नेपाल लेट�
 LW, LH = 1920, 1080
 LONG_MAX_SECONDS = float(os.environ.get("LONG_MAX_SECONDS", 178))   # target 2-3 minutes
 LONG_MIN_STORIES, LONG_MAX_STORIES = 3, 8
-LONG_VOICE = os.environ.get("LONG_VOICE", "ne-NP-HemkalaNeural")    # or ne-NP-SagarNeural (male)
+LONG_VOICE = os.environ.get("LONG_VOICE", "ne-NP-SagarNeural")     # male anchor; ne-NP-HemkalaNeural = female
 TTS_BACKEND = os.environ.get("TTS_BACKEND", "auto")                 # auto | edge | gtts | fake(test)
