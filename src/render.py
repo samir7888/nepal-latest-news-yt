@@ -1,5 +1,4 @@
 """Compose the 1080x1920 Short:  image / headline bar / text card / ticker / image / footer."""
-import asyncio
 import datetime as dt
 import logging
 import math
@@ -10,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont
 
-from . import config, music
+from . import config, music, tts
 
 log = logging.getLogger("render")
 W, H = config.W, config.H
@@ -181,17 +180,6 @@ def duration_for(text: str) -> float:
     return max(config.MIN_SECONDS, min(config.MAX_SECONDS, 5 + words / 2.6))
 
 
-async def _tts(text, path):
-    import edge_tts
-    await edge_tts.Communicate(text, config.TTS_VOICE).save(str(path))
-
-
-def _probe(path) -> float:
-    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
-                          "-of", "csv=p=0", str(path)], capture_output=True, text=True)
-    return float(out.stdout.strip())
-
-
 def render(meta: dict, source: str, images: list, out_path: Path) -> Path:
     """images: list of PIL images (1 or 2). Returns the written mp4 path."""
     top = images[0]
@@ -204,8 +192,8 @@ def render(meta: dict, source: str, images: list, out_path: Path) -> Path:
         if config.VOICEOVER:
             try:
                 voice = td / "voice.mp3"
-                asyncio.run(_tts(f"{meta['headline']}। {meta['summary']}", voice))
-                dur = max(config.MIN_SECONDS, min(config.MAX_SECONDS, _probe(voice) + 1.5))
+                vdur = tts.synth(meta["summary"], voice, voice=config.TTS_VOICE, speed=1.2)
+                dur = max(config.MIN_SECONDS, min(config.MAX_SECONDS, vdur + 1.5))
             except Exception as e:
                 log.warning("voiceover failed (%s) - music only", e)
                 voice = None

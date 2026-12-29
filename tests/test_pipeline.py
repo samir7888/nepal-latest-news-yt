@@ -4,7 +4,15 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from PIL import Image
 import main
-from src import config, sources, state, seo
+from src import config, sources, state, seo, tts
+
+config.TTS_BACKEND = "fake"
+_tts_calls = []
+_orig_synth = tts.synth
+def _spy_synth(text, path, voice=None, speed=1.0):
+    _tts_calls.append((text, voice, speed))
+    return _orig_synth(text, path, voice=voice, speed=speed)
+tts.synth = _spy_synth
 
 state._DB = Path(tempfile.mkdtemp()) / "t.db"
 now = time.time()
@@ -37,4 +45,6 @@ import sqlite3
 c = sqlite3.connect(state._DB); c.execute("UPDATE seen SET ts = ts - 4*86400"); c.execute("UPDATE uploads SET ts = ts - 4*86400"); c.commit(); c.close()
 assert main.cycle() == "vid3", "after 2-day TTL stories become eligible again"
 assert state.uploads_last_24h() == 1
+assert _tts_calls and all(spd == 1.2 and v == config.TTS_VOICE for _, v, spd in _tts_calls)
+assert all(it.title not in txt for it in ITEMS for txt, _, _ in _tts_calls), "only white-card summary should be spoken"
 print("ALL OK;", len(list(config.OUTPUT_DIR.glob("*.mp4"))), "videos rendered")

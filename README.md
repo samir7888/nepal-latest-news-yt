@@ -47,7 +47,7 @@ python main.py schedule                   # go live on the Nepal-time schedule
 
 ## Customize
 - **Music:** put royalty-free `.mp3` in `assets/music/` (random pick). Empty = a generated placeholder beat.
-- **Voice-over:** `VOICEOVER=true` adds Nepali TTS (`ne-NP-HemkalaNeural` / `ne-NP-SagarNeural`), music ducks under it.
+- **Voice-over:** `VOICEOVER=true` (default) reads the white-card summary text in Shorts at 1.2x speed using `TTS_VOICE` (defaults to the active Nepali voice `ne-NP-SagarNeural`, with gTTS fallback); music ducks under it.
 - **Bulletin narration:** Nepali Edge male neural speech (`LONG_VOICE`, default `ne-NP-SagarNeural`) reads each story directly at 1x speed; Google TTS fallback matches. Scene timing follows the generated speech duration.
 - **Font:** Google Fonts Mukta is used by default. Set `FONT_FAMILY` to `Hind`, `Noto Sans Devanagari`, or `Poppins` in `.env` to switch. Google Fonts files and OFL licenses are bundled in `assets/fonts/`.
 - Colors/positions: constants at the top of `src/render.py`.

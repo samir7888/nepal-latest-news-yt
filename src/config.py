@@ -63,8 +63,8 @@ CHANNEL_HANDLE = os.environ.get("CHANNEL_HANDLE", "Nepal Latest News")
 CHANNEL_TAG = os.environ.get("CHANNEL_TAG", "News Shorts")
 MIN_SECONDS, MAX_SECONDS = 14, 40
 MUSIC_VOLUME = float(os.environ.get("MUSIC_VOLUME", 0.35))
-VOICEOVER = _b("VOICEOVER", False)  # optional Nepali TTS (edge-tts), off by default
-TTS_VOICE = os.environ.get("TTS_VOICE", "ne-NP-HemkalaNeural")
+VOICEOVER = _b("VOICEOVER", True)   # Nepali TTS (edge-tts -> gTTS fallback) reading the white-card summary
+TTS_VOICE = os.environ.get("TTS_VOICE") or os.environ.get("LONG_VOICE", "ne-NP-SagarNeural")
 FONT_FAMILY = os.environ.get("FONT_FAMILY", "Mukta").strip()
 
 # ---- SEO / AI ---------------------------------------------------------------
