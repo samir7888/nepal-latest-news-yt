@@ -62,7 +62,10 @@ if __name__ == "__main__":
     vid = longform.run()
     assert vid == "vidL"
     kind, meta = calls[0]
+    from src import longscript
     assert kind == "long" and len(meta["title"]) <= 100 and "0:00" in meta["description"] and len(meta["tags"]) > 5
+    assert "Today news 🔴 nepali news" in meta["title"] and longscript.today_bs_en() in meta["title"]
+    assert "aaja ka mukhya samachar" in meta["description"] and "mukhya samachar nepali," in meta["description"]
     print("TITLE:", meta["title"]); print(meta["description"][:600])
     thumbs = [c[1] for c in calls if c[0] == "thumb"]
     assert thumbs and Image.open(thumbs[0]).size == (1280, 720)

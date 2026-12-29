@@ -617,25 +617,48 @@ def _ts(sec):
 
 
 def build_meta(res, extras):
-    sel, ds = res["stories"], res["date_short"]
-    h1 = sel[0]["headline"]
-    head = f"{ds} का मुख्य समाचार: "
-    tail = " | Nepal News Today"
-    title = head + seo._trim(h1, 100 - len(head) - len(tail) - 1) + tail
+    sel = res["stories"]
+    bs_en = longscript.today_bs_en()
+    title = f"Today news 🔴 nepali news | aaja ka mukhya samachar, nepali samachar live | {bs_en}"
     hashtags = [h if h.startswith("#") else "#" + h for h in (extras.get("hashtags") or [])][:3]
     for h in ("#NepalNews", "#नेपालीसमाचार", "#NepalLatestNews"):
         if h not in hashtags and len(hashtags) < 3:
             hashtags.append(h)
     words = [w for s in sel for w in list(state.tokens(s["headline"]))[:3] if w not in seo.STOP and len(w) > 2]
-    keywords = list(dict.fromkeys((extras.get("keywords") or []) + words[:8] +
-                                  ["Nepal news today", "नेपाली समाचार", "आजका मुख्य समाचार", "Nepal headlines"]))[:14]
+    en_tags = [
+        "today news", "nepali news", "aaja ka mukhya samachar", "nepali samachar live",
+        "nepal news today", "nepali samachar", "live nepali news", "latest news nepal",
+        "today breaking news", bs_en,
+    ]
+    keywords = list(dict.fromkeys(en_tags + (extras.get("keywords") or []) + words[:6]))[:14]
     intro = extras.get("description") or ("आजका मुख्य समाचार: " + "; ".join(s["headline"] for s in sel) + "।")
     chap = "\n".join(f"{_ts(t)} {name}" for t, name in res["chapters"])
-    desc = (f"{intro}\n\n⏱ अध्याय / Chapters\n{chap}\n\n"
-            f"🔔 {config.CHANNEL_NAME_NE} ({config.CHANNEL_NAME}) – दिनहुँ ताजा समाचार बुलेटिन। सब्सक्राइब गर्नुहोस्।\n\n"
-            "ℹ️ यो बुलेटिनमा एआई (कृत्रिम) आवाज प्रयोग गरिएको छ।\n\n"
-            f"{' '.join(hashtags)}\n\nKeywords: {', '.join(keywords)}")[:4900]
-    tags = seo.fit_tags((extras.get("tags") or []) + keywords)
+    seo_block = (
+        f"{title}\n\n"
+        "news,today news,nepali samachar live, today nepali news,aaja ka mukhya samachar,aaj ka mukhya samachar,"
+        "nepali,nepali today news,live news,nepali live news,news live nepal,news update nepal,todaynewslive,"
+        "nepali news video,nepal news today,nepal news live today,today news,live nepali news,live news,"
+        "nepali new news,new nepali,news nepal,today news live,news in nepali,latest news nepali,latest news,"
+        "nepalnews today,nepali video,\n\n"
+        "nepal samachar,samachar,aajako samachar,samachar live,samachar npl,khabar samachar,top samachar,"
+        "main samachar,samachar nepal,\n"
+        "nepali samachar,samchar nepal,latest samachar of nepal,mukhya samachar,todays samachar,live samachar nepal,"
+        "today samachar of nepal,samacharnepali,samachar aajke,aajka samachar,subha samachar,aaj ka samachar,"
+        "samachar aaj,aaj ka samachar,aajkanews,aaj ke news,samachar aaj ke,nepali samachar aaj ke,live samachar,"
+        "taaja samachar,video samachar,samachar video,nepali news channel,aaj ka samachar taaja,\n\n"
+        "news,news nepal,news today,news live,nepal news,new nepal nepalinews,news live nepal,news today nepal,\n"
+        "News live today,latest news today,latest news,breaking news,today breaking news,\n\n"
+        "aaja ka mukhya samachar,mukhya samachar aaja ka,mukhya samachar nepali,mukhya samachar nepal ko,"
+        "taja samachar,samachar mukhya nepali,"
+    )
+    desc = (
+        f"{seo_block}\n\n"
+        f"{intro}\n\n⏱ अध्याय / Chapters\n{chap}\n\n"
+        f"🔔 {config.CHANNEL_NAME_NE} ({config.CHANNEL_NAME}) – दिनहुँ ताजा समाचार बुलेटिन। सब्सक्राइब गर्नुहोस्।\n\n"
+        "ℹ️ यो बुलेटिनमा एआई (कृत्रिम) आवाज प्रयोग गरिएको छ।\n\n"
+        f"{' '.join(hashtags)}"
+    )[:4900]
+    tags = seo.fit_tags(en_tags + (extras.get("tags") or []) + keywords)
     return {"title": seo.scrub(title), "description": seo.scrub(desc), "tags": tags, "keywords": keywords}
 
 

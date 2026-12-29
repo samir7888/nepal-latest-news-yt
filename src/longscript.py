@@ -35,6 +35,17 @@ def today_ne():
         return f"{s} {wd}", s
 
 
+def today_bs_en():
+    """'poush14gate 2083' in Romanized Bikram Sambat (Nepal time)."""
+    d = dt.datetime.now(ZoneInfo(config.TZ)).date()
+    try:
+        import nepali_datetime
+        b = nepali_datetime.date.from_datetime_date(d)
+        return f"{b.strftime('%B').lower()}{b.day}gate {b.year}"
+    except Exception:
+        return d.strftime("%Y-%m-%d")
+
+
 def _fallback_story(item, idx):
     text = item.summary if len(item.summary) > 80 else (item.body or item.summary)
     if text.startswith(item.title[:25]) and item.body:
